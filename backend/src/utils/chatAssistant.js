@@ -6,6 +6,7 @@
 //   is dropped, and the cards shown come from the database, not from Grok.
 // - If Grok is unavailable or answers badly, a plain keyword search answers.
 import prisma from "../config/prisma.js";
+import { canonicalCategory } from "./categories.js";
 import { grokClient, grokEnabled, GrokError } from "./grok.js";
 
 const MAX_CANDIDATES = 30;
@@ -60,7 +61,17 @@ export async function findCandidates({ text, userId, filters = {} }) {
     deletedAt: null,
     ...(userId ? { ownerId: { not: userId } } : {}),
     ...(filters.maxPricePerHour ? { pricePerHour: { lte: filters.maxPricePerHour } } : {}),
-    ...(filters.category ? { category: { equals: filters.category, mode: "insensitive" } } : {}),
+    ...(filters.category
+      ? {
+          // AND keeps this apart from the keyword OR used below.
+          AND: [{
+            OR: [
+              { category: { equals: filters.category, mode: "insensitive" } },
+              { categories: { has: canonicalCategory(filters.category) ?? filters.category } },
+            ],
+          }],
+        }
+      : {}),
   };
   const words = keywordsOf(text);
   const order = [{ ratingCount: "desc" }, { createdAt: "desc" }];

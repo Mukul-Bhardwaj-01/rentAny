@@ -1,9 +1,10 @@
+// maxImages must match MODERATION_MAX_PHOTOS on the server (default 3).
 // Listing media rules. Must match the backend (upload.middleware.js);
 // the server re-checks everything, these only give faster feedback.
 const MB = 1024 * 1024;
 
 export const MEDIA_LIMITS = {
-  maxImages: 8,
+  maxImages: 3,
   maxVideos: 2,
   maxTotal: 10,
   maxImageBytes: 5 * MB,

@@ -166,3 +166,17 @@ export async function notifyBookings(tx, bookings, type, { key, extra, roles } =
 }
 
 export const notifyBooking = (tx, booking, type, options) => notifyBookings(tx, [booking], type, options);
+
+// Tells a user why the AI review refused their listing or change. Not tied to
+// a booking, and every rejection is its own event.
+export async function notifyListingRejected(client, userId, { title, what, reason }) {
+  await client.notification.create({
+    data: {
+      recipientId: userId,
+      type: "LISTING_REJECTED",
+      dedupeKey: `LISTING_REJECTED:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+      title: "Listing rejected",
+      message: `${what} rejected for "${title}". ${reason}`,
+    },
+  });
+}

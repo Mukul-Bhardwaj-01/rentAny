@@ -93,7 +93,7 @@ export default function ManageMedia({ item, onChange }) {
           disabled={busy}
           className="mt-3 bg-slate-900 text-white px-4 py-1.5 rounded text-sm disabled:opacity-50"
         >
-          {busy ? "Uploading..." : `Upload ${newFiles.length} file${newFiles.length === 1 ? "" : "s"}`}
+          {busy ? "Uploading and checking..." : `Upload ${newFiles.length} file${newFiles.length === 1 ? "" : "s"}`}
         </button>
       )}
     </div>

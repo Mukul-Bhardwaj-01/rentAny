@@ -176,12 +176,12 @@ test("create a listing from direct uploads: order kept, URLs and types from the 
   assert.ok(ids.every((id) => cloud.has(id)), "attached assets untouched");
 });
 
-test("a listing without media still works", async () => {
-  const r = await createItem(O, []);
-  assert.equal(r.status, 201);
-  assert.deepEqual(r.data.media, []);
-  assert.equal(r.data.imageUrl, null);
-  assert.equal((await createItem(O, undefined)).status, 201);
+test("a listing needs at least one photo", async () => {
+  for (const media of [[], undefined, await uploadFor(O, [{ type: "VIDEO" }])]) {
+    const r = await createItem(O, media);
+    assert.equal(r.status, 400);
+    assert.match(r.data.errors.media, /at least one photo/);
+  }
 });
 
 test("the server checks what Cloudinary actually stored", async () => {
@@ -313,7 +313,7 @@ test("attaching to an existing listing: owner only, tickets bound to that listin
   assert.equal((await attach(null, item.id, ids)).status, 401);
   assert.ok(ids.every((id) => cloud.has(id)));
 
-  const other = (await createItem(O, [])).data;
+  const other = (await createItem(O, await uploadFor(O, [{ type: "IMAGE" }]))).data;
   r = await attach(O, other.id, ids);
   assert.equal(r.status, 400, "tickets issued for a different listing");
   assert.equal((await createItem(O, ids)).status, 400, "or for a new listing");

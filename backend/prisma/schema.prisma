@@ -35,6 +35,8 @@ model User {
   renterRatingSum   Int @default(0)
   renterRatingCount Int @default(0)
   createdAt    DateTime @default(now())
+  // Last new-listing submission (approved or rejected), for the 5-minute limit.
+  lastListingAttemptAt DateTime?
 
   items           Item[]
   rentals         Booking[] @relation("RenterBookings")
@@ -49,7 +51,9 @@ model Item {
   id              Int      @id @default(autoincrement())
   title           String
   description     String
+  // The main category, and every category the AI review placed it under.
   category        String
+  categories      String[] @default([])
   pricePerHour    Decimal  @db.Decimal(10, 2)
   // Refundable deposit the owner asks for (0 to 50,000). Copied onto each
   // booking when it is requested, so later changes don't affect it.
@@ -392,6 +396,7 @@ enum NotificationType {
   DEPOSIT_CLAIM_RESOLVED      // -> renter and owner: admin decision
   DEPOSIT_RELEASED            // -> renter and owner: deposit settled
   REVIEW_RECEIVED             // -> whoever was reviewed
+  LISTING_REJECTED            // -> lister: refused by the AI review
 }
 
 // Persistent in-app notifications, always created server-side in the same

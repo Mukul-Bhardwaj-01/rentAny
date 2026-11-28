@@ -3,7 +3,10 @@ import { AppError } from "../utils/AppError.js";
 import { uploadAll, destroyAll } from "../utils/mediaStorage.js";
 import { assertWithinLimits, verifyUploads, consumeUploads, discardUnattached } from "../utils/directUploads.js";
 import { notifyBookings } from "../utils/notifications.js";
-import { assertCanList, lockAndAssertCanList } from "../utils/listingCooldown.js";
+import { assertCanList, claimListingSlot } from "../utils/listingCooldown.js";
+import { reviewListing, maxReviewedPhotos } from "../utils/moderation.js";
+import { notifyListingRejected } from "../utils/notifications.js";
+import { canonicalCategory } from "../utils/categories.js";
 
 // What notification messages need to know about a booking.
 const bookingNotifyInclude = {
@@ -20,13 +23,14 @@ const mediaOrder = [{ sortOrder: "asc" }, { id: "asc" }];
 // GET /api/items?search=drill&category=Tools
 // Public: browse/search all available items.
 export async function getItems(req, res) {
-  const { search, category } = req.query;
+  const { search } = req.query;
+  const category = req.query.category && (canonicalCategory(req.query.category) ?? req.query.category);
 
   const items = await prisma.item.findMany({
     where: {
       isAvailable: true,
       deletedAt: null,
-      ...(category ? { category } : {}),
+      ...(category ? { categories: { has: category } } : {}),
       ...(search
         ? {
             OR: [
@@ -117,14 +121,16 @@ const mediaRows = (itemId, media, firstOrder = 0) =>
 const itemWithMedia = (client, id) =>
   client.item.findUnique({ where: { id }, include: { media: { select: mediaSelect, orderBy: mediaOrder } } });
 
-async function insertItem(tx, req, media) {
-  await lockAndAssertCanList(tx, req.userId);
-  const { title, description, category, pricePerHour, location, securityDeposit } = req.body;
+// `category` holds the main one, for places that show a single label.
+const categoryFields = (categories) => ({ categories, category: categories[0] });
+
+async function insertItem(tx, req, media, categories) {
+  const { title, description, pricePerHour, location, securityDeposit } = req.body;
   const created = await tx.item.create({
     data: {
       title,
       description,
-      category,
+      ...categoryFields(categories),
       pricePerHour,
       securityDeposit,
       location,
@@ -136,47 +142,77 @@ async function insertItem(tx, req, media) {
   return created;
 }
 
+const imageUrlsOf = (media) => media.filter((m) => m.type === "IMAGE").map((m) => m.url);
+
+const photoError = (message) => new AppError(400, message, { media: message });
+
+// Every listing needs a photo, and no more than the AI can check.
+function assertPhotoCount(count) {
+  if (count === 0) throw photoError("Add at least one photo of the item");
+  if (count > maxReviewedPhotos()) throw photoError(`A listing can have at most ${maxReviewedPhotos()} photos`);
+}
+
+// Runs the AI review. On rejection the user is notified and a 422 is thrown;
+// `what` says what was refused.
+async function requireApproval(userId, listing, what) {
+  const verdict = await reviewListing(listing);
+  if (verdict.approved) return verdict;
+  await notifyListingRejected(prisma, userId, { title: listing.title, what, reason: verdict.reason });
+  throw new AppError(422, `${what} rejected: ${verdict.reason}`, { media: "Not accepted by the review" });
+}
+
 // POST /api/items  (requireAuth + legacyImageUpload + createItemValidator)
 // JSON: text fields + `media`: public ids of files the browser uploaded
 // directly to Cloudinary (see POST /api/media/signatures), in display order.
 // Legacy: multipart with text fields and a single "image" file.
+// The listing is published only if the AI review approves it.
 export async function createItem(req, res) {
   // Early check, so a too-soon request does no upload work.
-  await assertCanList(prisma, req.userId);
-
-  if (req.legacyMedia) {
-    if (req.body.media.length > 0) {
-      throw new AppError(400, "Send either an \"image\" file or uploaded media ids, not both");
-    }
-    // Legacy path: the server uploads the one checked image itself.
-    const uploaded = await uploadAll(req.legacyMedia);
-    try {
-      const item = await prisma.$transaction(async (tx) => itemWithMedia(tx, (await insertItem(tx, req, uploaded)).id));
-      return res.status(201).json(item);
-    } catch (err) {
-      await destroyAll(uploaded);
-      throw err;
-    }
-  }
+  await assertCanList(req.userId);
 
   const ids = req.body.media;
-  // Text fields are already valid here. If the uploads are rejected for a
-  // fixable reason, they stay available for a retry with the same ids.
-  const media = await verifyUploads(req.userId, null, ids);
-  assertWithinLimits([], media);
+  const legacy = Boolean(req.legacyMedia);
+  if (legacy && ids.length > 0) {
+    throw new AppError(400, "Send either an \"image\" file or uploaded media ids, not both");
+  }
 
+  // Text fields are already valid here. If the uploads are refused for a
+  // fixable reason, they stay available for a retry with the same ids.
+  let media = [];
+  if (!legacy) {
+    media = await verifyUploads(req.userId, null, ids);
+    assertWithinLimits([], media);
+  }
+  assertPhotoCount(legacy ? req.legacyMedia.length : imageUrlsOf(media).length);
+
+  // From here on this counts as a submission.
+  const releaseSlot = await claimListingSlot(req.userId);
+  const discard = () => (legacy ? destroyAll(media) : discardUnattached(ids));
   try {
+    // Legacy path: the server uploads the one checked image itself.
+    if (legacy) media = await uploadAll(req.legacyMedia);
+    const { title, description } = req.body;
+    const { categories } = await requireApproval(req.userId, { title, description, imageUrls: imageUrlsOf(media) }, "Your listing was");
+
     const item = await prisma.$transaction(async (tx) => {
-      await consumeUploads(tx, req.userId, null, ids);
-      const created = await insertItem(tx, req, media);
+      if (!legacy) await consumeUploads(tx, req.userId, null, ids);
+      const created = await insertItem(tx, req, media, categories);
       return itemWithMedia(tx, created.id);
     });
     res.status(201).json(item);
   } catch (err) {
-    // Nothing was saved: delete the uploads so they aren't left orphaned
-    // (anything a concurrent request already attached is kept). A request
-    // that was only too soon keeps its uploads for the retry.
-    if (err.status !== 429) await discardUnattached(ids);
+    if (err.status === 503) {
+      // The review itself failed: not the user's fault, so no waiting, and
+      // direct uploads are kept for the retry.
+      await releaseSlot();
+      if (legacy) await discard();
+    } else {
+      // Nothing was saved: delete the uploads so they aren't left orphaned
+      // (anything a concurrent request already attached is kept). A rejected
+      // listing still counts towards the 5-minute limit.
+      if (err.status !== 422) await releaseSlot();
+      await discard();
+    }
     throw err;
   }
 }
@@ -200,7 +236,7 @@ async function lockLiveItem(tx, itemId) {
   if (!row || row.deletedAt) throw new AppError(404, "Item not found");
 }
 
-// PATCH /api/items/:id  (owner)  body: any of title, description, category,
+// PATCH /api/items/:id  (owner)  body: any of title, description,
 // location, pricePerHour, securityDeposit, isAvailable.
 // Bookings already requested keep the price and deposit they were made with
 // (they are snapshotted on the booking), so only future requests change.
@@ -208,9 +244,20 @@ async function lockLiveItem(tx, itemId) {
 // requests; bookings already made are unaffected.
 export async function updateItem(req, res) {
   const itemId = req.params.id;
+
+  // Changed wording is reviewed again, so an approved listing can't be turned
+  // into something else. Price, deposit, location and pausing aren't reviewed.
+  const current = await prisma.item.findUnique({ where: { id: itemId }, include: { media: true } });
+  let recategorised = {};
+  if (["title", "description"].some((f) => req.body[f] !== undefined && req.body[f] !== current[f])) {
+    const { title, description } = { ...current, ...req.body };
+    const { categories } = await requireApproval(req.userId, { title, description, imageUrls: imageUrlsOf(current.media) }, "Your changes were");
+    recategorised = categoryFields(categories);
+  }
+
   const item = await prisma.$transaction(async (tx) => {
     await lockLiveItem(tx, itemId);
-    await tx.item.update({ where: { id: itemId }, data: req.body });
+    await tx.item.update({ where: { id: itemId }, data: { ...req.body, ...recategorised } });
     return itemWithMedia(tx, itemId);
   });
   res.json(item);
@@ -294,6 +341,19 @@ export async function addItemMedia(req, res) {
   const current = await prisma.itemMedia.findMany({ where: { itemId }, select: { type: true } });
   assertWithinLimits(current, media);
 
+  const newPhotos = imageUrlsOf(media);
+  if (newPhotos.length > 0) {
+    assertPhotoCount(current.filter((m) => m.type === "IMAGE").length + newPhotos.length);
+    const { title, description } = await prisma.item.findUnique({ where: { id: itemId } });
+    try {
+      await requireApproval(req.userId, { title, description, imageUrls: newPhotos }, "Your new photos were");
+    } catch (err) {
+      // Rejected files are deleted; if the review failed they are kept for a retry.
+      if (err.status === 422) await discardUnattached(ids);
+      throw err;
+    }
+  }
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       // ...and the authoritative one under a row lock, so two concurrent
@@ -301,6 +361,7 @@ export async function addItemMedia(req, res) {
       await lockLiveItem(tx, itemId);
       const existing = await tx.itemMedia.findMany({ where: { itemId }, select: { type: true, sortOrder: true } });
       assertWithinLimits(existing, media);
+      if (newPhotos.length > 0) assertPhotoCount(existing.filter((m) => m.type === "IMAGE").length + newPhotos.length);
       await consumeUploads(tx, req.userId, itemId, ids);
 
       const nextOrder = existing.reduce((max, m) => Math.max(max, m.sortOrder + 1), 0);
@@ -324,6 +385,9 @@ export async function deleteItemMedia(req, res) {
     // Scoped to this item, so a media id from another listing is "not found".
     const media = await tx.itemMedia.findFirst({ where: { id: mediaId, itemId } });
     if (!media) throw new AppError(404, "Media not found");
+    if (media.type === "IMAGE" && (await tx.itemMedia.count({ where: { itemId, type: "IMAGE" } })) === 1) {
+      throw new AppError(409, "A listing needs at least one photo. Add another one before removing this.");
+    }
     await tx.itemMedia.delete({ where: { id: media.id } });
     await refreshCoverImage(tx, itemId);
     return { removed: media, result: await mediaResponse(tx, itemId) };

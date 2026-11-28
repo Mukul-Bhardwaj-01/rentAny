@@ -58,7 +58,7 @@ export function createItemValidator(input) {
 
   checkString(input, "title", "Title", { min: 3, max: 100 }, values, errors);
   checkString(input, "description", "Description", { min: 10, max: 2000 }, values, errors);
-  checkString(input, "category", "Category", { min: 2, max: 50 }, values, errors);
+  // No category: the AI review chooses them.
   checkString(input, "location", "Location", { min: 2, max: 200 }, values, errors);
   checkMediaIds(input, values, errors, { required: false });
   checkSecurityDeposit(input, values, errors, { required: false });
@@ -86,7 +86,7 @@ function checkPrice(input, values, errors, { required }) {
   }
 }
 
-const EDITABLE_FIELDS = ["title", "description", "category", "location", "pricePerHour", "securityDeposit", "isAvailable"];
+const EDITABLE_FIELDS = ["title", "description", "location", "pricePerHour", "securityDeposit", "isAvailable"];
 
 // PATCH /api/items/:id  body: any of the editable fields (at least one).
 // Media are managed through the /media routes. Existing bookings keep the
@@ -101,7 +101,6 @@ export function updateItemValidator(input) {
   const present = (f) => input[f] !== undefined;
   if (present("title")) checkString(input, "title", "Title", { min: 3, max: 100 }, values, errors);
   if (present("description")) checkString(input, "description", "Description", { min: 10, max: 2000 }, values, errors);
-  if (present("category")) checkString(input, "category", "Category", { min: 2, max: 50 }, values, errors);
   if (present("location")) checkString(input, "location", "Location", { min: 2, max: 200 }, values, errors);
   if (present("pricePerHour")) checkPrice(input, values, errors, { required: true });
   if (present("securityDeposit")) checkSecurityDeposit(input, values, errors, { required: true });

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import api, { getErrorMessage } from "../api/axios.js";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import ItemCard from "../components/ItemCard.jsx";
+import { CATEGORIES, inCategory } from "../utils/categories.js";
 import { SkeletonGrid, EmptyState, ErrorState } from "../components/ui.jsx";
 
-const NO_FILTERS = { category: "", minPrice: "", maxPrice: "", area: "", sort: "newest" };
+const SECTION_SIZE = 3;
+const NO_FILTERS = { minPrice: "", maxPrice: "", area: "", sort: "newest" };
 const average = (i) => (i.ratingCount > 0 ? i.ratingSum / i.ratingCount : null);
 
 // Category, price range and area filters plus sorting, applied in the browser
@@ -15,7 +17,7 @@ function applyFilters(items, f) {
   const area = f.area.trim().toLowerCase();
   const list = items.filter((i) => {
     const price = Number(i.pricePerHour);
-    if (f.category && i.category.toLowerCase() !== f.category) return false;
+    if (f.category && !inCategory(i, f.category)) return false;
     if (min !== null && price < min) return false;
     if (max !== null && price > max) return false;
     if (area && !i.location.toLowerCase().includes(area)) return false;
@@ -38,15 +40,29 @@ export default function Home() {
   const [error, setError] = useState("");
   const [filters, setFilters] = useState(NO_FILTERS);
 
-  // Categories present in the current results (case-insensitive, first spelling wins).
-  const categories = useMemo(() => {
-    const seen = new Map();
-    for (const i of items) if (!seen.has(i.category.toLowerCase())) seen.set(i.category.toLowerCase(), i.category);
-    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [items]);
-  const visible = useMemo(() => applyFilters(items, filters), [items, filters]);
+  // The chosen category lives in the address (?category=...), so the back
+  // button and shared links work.
+  const [params, setParams] = useSearchParams();
+  const category = params.get("category") || "";
+  const setCategory = (name) => setParams(name ? { category: name } : {});
+
+  const visible = useMemo(() => applyFilters(items, { ...filters, category }), [items, filters, category]);
+  // The landing view: one row per category. A listing appears in each of its categories.
+  const sections = useMemo(() => {
+    const rows = CATEGORIES.map((c) => ({ ...c, items: visible.filter((i) => inCategory(i, c.name)) })).filter(
+      (c) => c.items.length > 0
+    );
+    const others = visible.filter((i) => !CATEGORIES.some((c) => inCategory(i, c.name)));
+    return others.length ? [...rows, { name: "More listings", icon: "📦", items: others, isOther: true }] : rows;
+  }, [visible]);
+  const [searched, setSearched] = useState("");
   const filtersActive = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
+  const browsing = !category && !searched && !filtersActive;
   const setFilter = (key) => (e) => setFilters({ ...filters, [key]: e.target.value });
+  const clearAll = () => {
+    setFilters(NO_FILTERS);
+    setCategory("");
+  };
 
   async function fetchItems(query = "") {
     setLoading(true);
@@ -67,31 +83,67 @@ export default function Home() {
 
   function handleSearch(e) {
     e.preventDefault();
+    setSearched(search.trim());
     fetchItems(search.trim());
   }
 
+  const grid = (list) => (
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {list.map((item) => (
+        <ItemCard key={item.id} item={item} />
+      ))}
+    </div>
+  );
+
   return (
     <div className="page">
-      <header className="mb-6">
-        <h1 className="page-title">Rent anything, by the hour</h1>
-        <p className="mt-1 text-slate-500">Speakers, cameras, projectors and more — from people near you.</p>
+      <header className="mb-4 overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-900 px-5 py-8 text-white sm:px-10 sm:py-12">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Rent anything, by the hour</h1>
+        <p className="mt-2 text-slate-300">Speakers, cameras, projectors and more — from people near you.</p>
+
+        <form onSubmit={handleSearch} role="search" className="mt-6 flex max-w-3xl flex-col gap-2 sm:flex-row">
+          <select className="input py-2.5 sm:w-52" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+            <option value="">All categories</option>
+            {CATEGORIES.map((c) => (
+              <option key={c.name} value={c.name}>{c.name}</option>
+            ))}
+          </select>
+          <input
+            className="input flex-1 py-2.5"
+            placeholder="Search items (e.g. projector, camera)"
+            aria-label="Search items"
+            maxLength={100}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <button className="btn bg-amber-400 px-6 py-2.5 font-semibold text-slate-900 hover:bg-amber-300" disabled={loading}>
+            Search
+          </button>
+        </form>
       </header>
 
-      <div className="card mb-8 p-4 sm:p-5">
-      <form onSubmit={handleSearch} className="flex gap-2">
-        <input
-          className="input flex-1"
-          placeholder="Search items (e.g. projector, camera)"
-          maxLength={100}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <button className="btn-primary" disabled={loading}>
-          Search
-        </button>
-      </form>
+      <nav aria-label="Categories" className="mb-4 flex gap-2 overflow-x-auto pb-2 sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0 lg:grid-cols-10">
+        {CATEGORIES.map((c) => {
+          const active = category === c.name;
+          return (
+            <button
+              key={c.name}
+              type="button"
+              onClick={() => setCategory(active ? "" : c.name)}
+              aria-pressed={active}
+              className={`card flex w-24 shrink-0 flex-col items-center gap-1 px-1 py-3 sm:w-auto text-center transition hover:-translate-y-0.5 hover:shadow-md ${
+                active ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-200" : ""
+              }`}
+            >
+              <span className="text-2xl" aria-hidden="true">{c.icon}</span>
+              <span className="text-xs font-medium leading-tight text-slate-700">{c.name}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:flex sm:flex-wrap sm:items-end">
+      <div className="card mb-8 p-4">
+      <div className="grid grid-cols-2 gap-3 text-sm sm:flex sm:flex-wrap sm:items-end">
         <label className="flex flex-col">
           <span className="text-slate-500 text-xs">Sort by</span>
           <select className="input py-1.5" value={filters.sort} onChange={setFilter("sort")}>
@@ -99,15 +151,6 @@ export default function Home() {
             <option value="price-asc">Price: low → high</option>
             <option value="price-desc">Price: high → low</option>
             <option value="rating">Rating</option>
-          </select>
-        </label>
-        <label className="flex flex-col">
-          <span className="text-slate-500 text-xs">Category</span>
-          <select className="input py-1.5" value={filters.category} onChange={setFilter("category")}>
-            <option value="">All categories</option>
-            {categories.map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
           </select>
         </label>
         <label className="col-span-2 flex flex-col sm:col-span-1">
@@ -147,20 +190,35 @@ export default function Home() {
       ) : visible.length === 0 ? (
         <EmptyState
           icon="🎛️"
-          title="No listings match these filters"
-          message="Try widening the price range or picking another category."
-          action={<button onClick={() => setFilters(NO_FILTERS)} className="btn-secondary">Clear filters</button>}
+          title={category ? `Nothing in ${category} yet` : "No listings match these filters"}
+          message="Try another category or widen your filters."
+          action={<button onClick={clearAll} className="btn-secondary">Show everything</button>}
         />
+      ) : browsing ? (
+        <div className="space-y-10">
+          {sections.map((section) => (
+            <section key={section.name} aria-label={section.name}>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-xl font-bold text-slate-900">
+                  <span aria-hidden="true">{section.icon}</span> {section.name}
+                </h2>
+                {!section.isOther && section.items.length > SECTION_SIZE && (
+                  <button type="button" onClick={() => setCategory(section.name)} className="link text-sm">
+                    See all {section.items.length}
+                  </button>
+                )}
+              </div>
+              {grid(section.isOther ? section.items : section.items.slice(0, SECTION_SIZE))}
+            </section>
+          ))}
+        </div>
       ) : (
         <>
           <p className="mb-3 text-sm text-slate-500">
             {visible.length} listing{visible.length === 1 ? "" : "s"}
+            {category && ` in ${category}`}
           </p>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {visible.map((item) => (
-              <ItemCard key={item.id} item={item} />
-            ))}
-          </div>
+          {grid(visible)}
         </>
       )}
     </div>

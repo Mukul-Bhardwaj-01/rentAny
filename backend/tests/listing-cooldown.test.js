@@ -17,24 +17,20 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-const post = (user) =>
-  api("POST", "/items", {
-    token: user.token,
-    body: {
-      title: "Cooldown item",
-      description: "Automated test item, please ignore",
-      category: "Electronics",
-      pricePerHour: "10",
-      location: "Chandigarh",
-      media: [],
-    },
-  });
+function post(user) {
+  const form = new FormData();
+  const fields = { title: "Cooldown item", description: "Automated test item, please ignore", category: "Electronics", pricePerHour: "10", location: "Chandigarh" };
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+  form.append("image", new Blob([png], { type: "image/png" }), "item.png");
+  return api("POST", "/items", { token: user.token, form });
+}
 
-// Pretend the user's listings were created this many seconds earlier.
+// Pretend the user's last submission was this many seconds ago.
 async function age(user, seconds) {
-  await prisma.item.updateMany({
-    where: { ownerId: user.id },
-    data: { createdAt: new Date(Date.now() - seconds * 1000) },
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { lastListingAttemptAt: new Date(Date.now() - seconds * 1000) },
   });
 }
 

@@ -4,10 +4,11 @@ import api, { getErrorMessage, getFieldErrors } from "../api/axios.js";
 import FieldError from "../components/FieldError.jsx";
 import MediaPicker from "../components/MediaPicker.jsx";
 import { useDirectUpload } from "../hooks/useDirectUpload.js";
+import { mediaTypeOf } from "../utils/media.js";
 
 export default function CreateItem() {
   const [form, setForm] = useState({
-    title: "", description: "", category: "", pricePerHour: "", location: "", securityDeposit: "0",
+    title: "", description: "", pricePerHour: "", location: "", securityDeposit: "0",
   });
   const [mediaFiles, setMediaFiles] = useState([]);
   const [error, setError] = useState("");
@@ -21,6 +22,10 @@ export default function CreateItem() {
     e.preventDefault();
     setError("");
     setFieldErrors({});
+    if (!mediaFiles.some((f) => mediaTypeOf(f) === "IMAGE")) {
+      setFieldErrors({ media: "Add at least one photo of the item" });
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -52,7 +57,7 @@ export default function CreateItem() {
   return (
     <div className="card mx-4 my-8 p-6 sm:mx-auto sm:my-12 sm:max-w-2xl sm:p-8">
       <h2 className="page-title">List an item</h2>
-      <p className="mt-1 mb-6 text-sm text-slate-500">Add clear photos and an honest description so renters know what to expect.</p>
+      <p className="mt-1 mb-6 text-sm text-slate-500">Add your own photos and an honest description. Every listing is checked automatically before it is published, and placed in the right categories for you.</p>
       {error && <p className="alert-error mb-4">{error}</p>}
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <input className="input" placeholder="Title" required minLength={3} maxLength={100}
@@ -61,9 +66,6 @@ export default function CreateItem() {
         <textarea className="input" placeholder="Description (min 10 characters)" required minLength={10} maxLength={2000}
           value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
         <FieldError message={fieldErrors.description} />
-        <input className="input" placeholder="Category (e.g. Electronics)" required minLength={2} maxLength={50}
-          value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
-        <FieldError message={fieldErrors.category} />
         <input className="input" placeholder="Price per hour (₹)" type="number" required
           min="0.01" max="100000" step="0.01"
           value={form.pricePerHour} onChange={(e) => setForm({ ...form, pricePerHour: e.target.value })} />
@@ -81,12 +83,12 @@ export default function CreateItem() {
         </label>
         <FieldError message={fieldErrors.securityDeposit} />
         <div>
-          <p className="text-sm font-medium mb-1">Photos &amp; videos <span className="font-normal text-slate-500">(first photo is the cover)</span></p>
+          <p className="text-sm font-medium mb-1">Photos &amp; videos <span className="font-normal text-slate-500">(at least one real photo; the first is the cover)</span></p>
           <MediaPicker files={mediaFiles} onChange={setMediaFiles} disabled={submitting} statuses={statuses} />
         </div>
         <FieldError message={fieldErrors.media} />
         <button className="btn-primary w-full py-2.5" disabled={submitting}>
-          {stage === "uploading" ? "Uploading media..." : submitting ? "Listing item..." : "List item"}
+          {stage === "uploading" ? "Uploading media..." : submitting ? "Checking your listing..." : "List item"}
         </button>
       </form>
     </div>

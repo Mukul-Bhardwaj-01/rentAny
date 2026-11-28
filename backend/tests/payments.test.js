@@ -94,8 +94,9 @@ test("item security deposit: owner only, ₹0 to ₹50,000, at most 2 decimals",
   for (const [k, v] of Object.entries({ title: "Too much deposit", description: "Deposit over the limit test", category: "Tools", pricePerHour: "10", location: "Here", securityDeposit: "50001" })) form.append(k, v);
   assert.equal((await api("POST", "/items", { token: O.token, form })).status, 400);
   const json = await api("POST", "/items", { token: O.token, body: { title: "Json item", description: "JSON create with deposit", category: "Tools", pricePerHour: "10", location: "Here", securityDeposit: 250.5 } });
-  assert.equal(json.status, 201);
-  assert.equal(json.data.securityDeposit, "250.5");
+  // A JSON number is a valid deposit; only the missing photo is reported.
+  assert.equal(json.status, 400);
+  assert.deepEqual(Object.keys(json.data.errors), ["media"]);
 });
 
 // ---------- acceptance + deadline ----------

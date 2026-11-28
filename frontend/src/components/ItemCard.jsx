@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import ItemImage from "./ItemImage.jsx";
 import { formatPrice } from "../utils/format.js";
 import { RatingBadge } from "./StarRating.jsx";
+import { categoriesOf } from "../utils/categories.js";
 
 export default function ItemCard({ item }) {
   return (
@@ -17,6 +18,7 @@ export default function ItemCard({ item }) {
         />
         <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-xs font-medium text-slate-700 shadow-sm">
           {item.category}
+          {categoriesOf(item).length > 1 && ` +${categoriesOf(item).length - 1}`}
         </span>
       </div>
       <div className="p-4">

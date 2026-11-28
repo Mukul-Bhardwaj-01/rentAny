@@ -1,5 +1,7 @@
-// A user may publish one listing every 5 minutes. Deleted listings count too,
-// so "delete and post again" can't get around the limit.
+// A user may submit one new listing every 5 minutes, whether it is approved or
+// rejected. The time is kept on the user, so deleting a listing or having one
+// rejected doesn't reset it.
+import prisma from "../config/prisma.js";
 import { AppError } from "./AppError.js";
 
 const DEFAULT_SECONDS = 5 * 60;
@@ -16,19 +18,14 @@ const duration = (seconds) => {
   return [m && `${m} min`, s && `${s} sec`].filter(Boolean).join(" ");
 };
 
-// Throws 429 if the user's latest listing is too recent.
-export async function assertCanList(client, userId) {
+// Throws 429 if the user's last submission is too recent.
+export async function assertCanList(userId) {
   const windowMs = cooldownMs();
   if (windowMs === 0) return;
 
-  const latest = await client.item.findFirst({
-    where: { ownerId: userId },
-    orderBy: { createdAt: "desc" },
-    select: { createdAt: true },
-  });
-  if (!latest) return;
-
-  const waitMs = latest.createdAt.getTime() + windowMs - Date.now();
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { lastListingAttemptAt: true } });
+  if (!user?.lastListingAttemptAt) return;
+  const waitMs = user.lastListingAttemptAt.getTime() + windowMs - Date.now();
   if (waitMs <= 0) return;
 
   const seconds = Math.ceil(waitMs / 1000);
@@ -40,10 +37,26 @@ export async function assertCanList(client, userId) {
   throw err;
 }
 
-// The authoritative check, run inside the transaction that creates the item.
-// Locking the user's row makes simultaneous requests from the same user queue
-// up, so only the first one gets through.
-export async function lockAndAssertCanList(tx, userId) {
-  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`;
-  await assertCanList(tx, userId);
+// Records a submission, atomically: of several simultaneous requests only one
+// succeeds. Returns a function that gives the slot back, for failures that
+// aren't the user's fault.
+export async function claimListingSlot(userId) {
+  const windowMs = cooldownMs();
+  if (windowMs === 0) return async () => {};
+
+  const now = new Date();
+  const { count } = await prisma.user.updateMany({
+    where: {
+      id: userId,
+      OR: [{ lastListingAttemptAt: null }, { lastListingAttemptAt: { lte: new Date(now.getTime() - windowMs) } }],
+    },
+    data: { lastListingAttemptAt: now },
+  });
+  if (count === 0) {
+    await assertCanList(userId);
+    throw new AppError(429, "Please wait before posting another item.");
+  }
+  return async () => {
+    await prisma.user.updateMany({ where: { id: userId, lastListingAttemptAt: now }, data: { lastListingAttemptAt: null } });
+  };
 }

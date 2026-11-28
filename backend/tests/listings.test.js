@@ -63,7 +63,6 @@ test("owner edits a listing; only the owner, only valid fields; existing booking
   const ok = await edit(O, item.id, {
     title: "Edited Projector",
     description: "Now with an HDMI cable included",
-    category: "Electronics",
     location: "Mohali",
     pricePerHour: "250",
     securityDeposit: "1000",

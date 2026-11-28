@@ -6,7 +6,7 @@ import FieldError from "../components/FieldError.jsx";
 import ManageMedia from "../components/ManageMedia.jsx";
 import { LoadingState, ErrorState } from "../components/ui.jsx";
 
-const FIELDS = ["title", "description", "category", "pricePerHour", "location", "securityDeposit"];
+const FIELDS = ["title", "description", "pricePerHour", "location", "securityDeposit"];
 
 // Owner: edit a listing's details, photos/videos and availability, or delete it.
 export default function EditItem() {
@@ -134,11 +134,6 @@ export default function EditItem() {
           </label>
           <FieldError message={fieldErrors.description} />
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="label">
-              Category
-              <input className="input mt-1 font-normal" required minLength={2} maxLength={50} value={form.category} onChange={set("category")} />
-              <FieldError message={fieldErrors.category} />
-            </label>
             <label className="label">
               Location
               <input className="input mt-1 font-normal" required minLength={2} maxLength={200} value={form.location} onChange={set("location")} />

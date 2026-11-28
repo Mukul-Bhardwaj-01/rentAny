@@ -25,9 +25,11 @@ The original plan is in [`rentAny workflow.pdf`](rentAny%20workflow.pdf); the up
 - **Profile dashboard**: account details (editable name and phone), ratings as owner and renter, all of the user's listings and every rental they have taken.
 
 **Listings**
-- Create listings with title, description, category, hourly price, location and a refundable security deposit (₹0 – ₹50,000).
-- Spam protection: each user can publish one listing every 5 minutes.
-- Up to 10 photos/videos per listing (8 images, 2 videos), uploaded **directly from the browser to Cloudinary** with server-signed upload tickets; the server verifies every upload before attaching it.
+- Create listings with title, description, hourly price, location and a refundable security deposit (₹0 – ₹50,000).
+- **Automatic categories**: the same AI review places each listing under every fitting category out of 10. The home page is organised by these, with a category picker beside the search bar. For listings made earlier, run `npm run categorize` in `backend/` once.
+- Spam protection: each user can submit one new listing every 5 minutes, approved or rejected.
+- **AI review before publishing**: a vision model checks that the item is allowed, that the details match the photos and that the photos look real. Rejected listings are not published and the user is notified with the reason. Changes to the title, description, category or photos are reviewed too. At least one photo is required (up to 3). Videos are not reviewed, and AI-image detection is best-effort.
+- Photos and videos per listing (1 to 3 images, up to 2 videos), uploaded **directly from the browser to Cloudinary** with server-signed upload tickets; the server verifies every upload before attaching it.
 - Item page with media gallery and lightbox, location map with **Get directions**, owner rating and reviews.
 - Home page search, sorting (newest, price, rating) and filters (category, price range, area).
 - Owners can **edit** every detail of a listing, **pause** it (hidden from search, no new requests) or **delete** it. Deleting is a soft delete: the listing disappears everywhere, open requests are declined with a notification, and past bookings, payments and reviews stay intact. It is refused while a booking is accepted, paid or in progress.

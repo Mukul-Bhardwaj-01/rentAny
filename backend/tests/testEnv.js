@@ -11,3 +11,5 @@ process.env.GROK_API_KEY ||= "fake_grok_key_for_tests_only";
 // Most tests create several listings in a row; listing-cooldown.test.js turns
 // the limit back on for itself.
 process.env.LISTING_COOLDOWN_SECONDS = "0";
+// The media tests exercise the larger storage limit of 8 photos.
+process.env.MODERATION_MAX_PHOTOS = "8";

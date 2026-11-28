@@ -10,6 +10,7 @@ import { LoadingState, ErrorState } from "../components/ui.jsx";
 import LocationMap from "../components/LocationMap.jsx";
 import { Stars, RatingBadge, ratingOf } from "../components/StarRating.jsx";
 import { formatPrice, formatDateTime, toDateTimeLocalValue } from "../utils/format.js";
+import { categoriesOf } from "../utils/categories.js";
 
 // Must match the backend's booking rules (booking.validators.js).
 const MIN_HOURS = 1;
@@ -114,7 +115,7 @@ export default function ItemDetail() {
       <div>
         <MediaGallery media={mediaForItem(item)} title={item.title} />
         <h1 className="page-title mt-5">{item.title}</h1>
-        <p className="mt-1 text-slate-500">{item.category} · 📍 {item.location}</p>
+        <p className="mt-1 text-slate-500">{categoriesOf(item).join(", ")} · 📍 {item.location}</p>
         <p className="mt-3"><span className="text-2xl font-bold text-slate-900">₹{formatPrice(item.pricePerHour)}</span><span className="text-slate-500"> / hour</span></p>
         <p className="mt-1">
           <Stars {...ratingOf(item.ratingSum, item.ratingCount)} />

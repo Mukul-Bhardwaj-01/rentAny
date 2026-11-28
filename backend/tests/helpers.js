@@ -10,9 +10,24 @@ import "../src/config/env.js";
 import app from "../src/app.js";
 import prisma from "../src/config/prisma.js";
 import { installFakeRazorpay } from "./fakeRazorpay.js";
+import { mediaStorage } from "../src/utils/mediaStorage.js";
+import { moderationClient } from "../src/utils/moderation.js";
 
 export { prisma };
 export const fake = installFakeRazorpay();
+
+// No test talks to the real AI or Cloudinary: the review approves everything
+// unless a test changes it, and the one test photo is "stored" in memory.
+export const APPROVE = JSON.stringify({ prohibited: false, matches: true, ai_generated: false, categories: ["Electronics"], reason: "" });
+moderationClient.complete = async () => APPROVE;
+moderationClient.fetchImage = async () => Buffer.from("a photo");
+let uploaded = 0;
+mediaStorage.upload = async () => {
+  uploaded += 1;
+  return { url: `https://res.cloudinary.com/testcloud/image/upload/v1/test_${uploaded}.png`, publicId: `rentany_items/test_${Date.now()}_${uploaded}` };
+};
+mediaStorage.destroy = async () => {};
+const TEST_PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
 
 export const HOUR = 60 * 60 * 1000;
 
@@ -71,6 +86,7 @@ export function createContext(api, label) {
     form.append("pricePerHour", String(price));
     form.append("location", "Chandigarh");
     if (deposit !== undefined) form.append("securityDeposit", String(deposit));
+    form.append("image", new Blob([TEST_PNG], { type: "image/png" }), "item.png");
     const r = await api("POST", "/items", { token: owner.token, form });
     if (r.status !== 201) throw new Error(`create item failed: ${r.status} ${JSON.stringify(r.data)}`);
     return r.data;
