@@ -43,6 +43,7 @@ export default function Login() {
         <input className="input" placeholder="Password" type="password" required
           value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <FieldError message={fieldErrors.password} />
+        <Link to="/forgot-password" className="link self-end text-sm">Forgot password?</Link>
         <button className="btn-primary w-full py-2.5" disabled={submitting}>
           {submitting ? "Logging in..." : "Login"}
         </button>

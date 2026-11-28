@@ -37,6 +37,10 @@ model User {
   createdAt    DateTime @default(now())
   // Last new-listing submission (approved or rejected), for the 5-minute limit.
   lastListingAttemptAt DateTime?
+  // Forgot password: hash of the emailed token, and when it stops working.
+  resetTokenHash      String?   @unique
+  resetTokenExpiresAt DateTime?
+  passwordChangedAt   DateTime?
 
   items           Item[]
   rentals         Booking[] @relation("RenterBookings")

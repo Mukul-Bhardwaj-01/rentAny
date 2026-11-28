@@ -21,19 +21,38 @@ export function registerValidator(input) {
   checkString(input, "name", "Name", { min: 2, max: 50 }, values, errors);
   checkEmail(input, values, errors);
 
-  // Not trimmed: spaces in passwords are intentional. bcrypt ignores
-  // anything past 72 bytes, so cap it there.
+  checkNewPassword(input, values, errors);
+
+  // Required for new accounts: owners and renters contact each other by phone
+  // once a booking is accepted.
+  checkPhone(input, values, errors);
+
+  return { values, errors };
+}
+
+// Not trimmed: spaces in passwords are intentional. bcrypt ignores anything
+// past 72 bytes, so cap it there.
+function checkNewPassword(input, values, errors) {
   const { password } = input;
   if (!password) errors.password = "Password is required";
   else if (typeof password !== "string") errors.password = "Password must be text";
   else if (password.length < 8) errors.password = "Password must be at least 8 characters";
   else if (Buffer.byteLength(password) > 72) errors.password = "Password is too long";
   else values.password = password;
+}
 
-  // Required for new accounts: owners and renters contact each other by phone
-  // once a booking is accepted.
-  checkPhone(input, values, errors);
+export function forgotPasswordValidator(input) {
+  const values = {};
+  const errors = {};
+  checkEmail(input, values, errors);
+  return { values, errors };
+}
 
+export function resetPasswordValidator(input) {
+  const values = {};
+  const errors = {};
+  checkString(input, "token", "Reset link", { max: 200 }, values, errors);
+  checkNewPassword(input, values, errors);
   return { values, errors };
 }
 
