@@ -26,6 +26,7 @@ The original plan is in [`rentAny workflow.pdf`](rentAny%20workflow.pdf); the up
 
 **Listings**
 - Create listings with title, description, category, hourly price, location and a refundable security deposit (₹0 – ₹50,000).
+- Spam protection: each user can publish one listing every 5 minutes.
 - Up to 10 photos/videos per listing (8 images, 2 videos), uploaded **directly from the browser to Cloudinary** with server-signed upload tickets; the server verifies every upload before attaching it.
 - Item page with media gallery and lightbox, location map with **Get directions**, owner rating and reviews.
 - Home page search, sorting (newest, price, rating) and filters (category, price range, area).

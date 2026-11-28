@@ -85,5 +85,6 @@ export function errorHandler(err, req, res, next) {
 
   const body = { message: appError.message };
   if (appError.errors) body.errors = appError.errors;
+  if (appError.retryAfter) res.set("Retry-After", String(appError.retryAfter));
   res.status(appError.status).json(body);
 }

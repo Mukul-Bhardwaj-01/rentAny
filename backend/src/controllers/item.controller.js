@@ -3,6 +3,7 @@ import { AppError } from "../utils/AppError.js";
 import { uploadAll, destroyAll } from "../utils/mediaStorage.js";
 import { assertWithinLimits, verifyUploads, consumeUploads, discardUnattached } from "../utils/directUploads.js";
 import { notifyBookings } from "../utils/notifications.js";
+import { assertCanList, lockAndAssertCanList } from "../utils/listingCooldown.js";
 
 // What notification messages need to know about a booking.
 const bookingNotifyInclude = {
@@ -117,6 +118,7 @@ const itemWithMedia = (client, id) =>
   client.item.findUnique({ where: { id }, include: { media: { select: mediaSelect, orderBy: mediaOrder } } });
 
 async function insertItem(tx, req, media) {
+  await lockAndAssertCanList(tx, req.userId);
   const { title, description, category, pricePerHour, location, securityDeposit } = req.body;
   const created = await tx.item.create({
     data: {
@@ -139,6 +141,9 @@ async function insertItem(tx, req, media) {
 // directly to Cloudinary (see POST /api/media/signatures), in display order.
 // Legacy: multipart with text fields and a single "image" file.
 export async function createItem(req, res) {
+  // Early check, so a too-soon request does no upload work.
+  await assertCanList(prisma, req.userId);
+
   if (req.legacyMedia) {
     if (req.body.media.length > 0) {
       throw new AppError(400, "Send either an \"image\" file or uploaded media ids, not both");
@@ -169,8 +174,9 @@ export async function createItem(req, res) {
     res.status(201).json(item);
   } catch (err) {
     // Nothing was saved: delete the uploads so they aren't left orphaned
-    // (anything a concurrent request already attached is kept).
-    await discardUnattached(ids);
+    // (anything a concurrent request already attached is kept). A request
+    // that was only too soon keeps its uploads for the retry.
+    if (err.status !== 429) await discardUnattached(ids);
     throw err;
   }
 }
