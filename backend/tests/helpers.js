@@ -12,6 +12,7 @@ import prisma from "../src/config/prisma.js";
 import { installFakeRazorpay } from "./fakeRazorpay.js";
 import { mediaStorage } from "../src/utils/mediaStorage.js";
 import { moderationClient } from "../src/utils/moderation.js";
+import { geocoder } from "../src/utils/geocoder.js";
 
 export { prisma };
 export const fake = installFakeRazorpay();
@@ -21,6 +22,9 @@ export const fake = installFakeRazorpay();
 export const APPROVE = JSON.stringify({ prohibited: false, matches: true, ai_generated: false, categories: ["Electronics"], reason: "" });
 moderationClient.complete = async () => APPROVE;
 moderationClient.fetchImage = async () => Buffer.from("a photo");
+// No real location lookups in tests.
+geocoder.search = async () => [];
+geocoder.gapMs = 0;
 let uploaded = 0;
 mediaStorage.upload = async () => {
   uploaded += 1;
@@ -78,13 +82,13 @@ export function createContext(api, label) {
     return { token: r.data.token, id: r.data.user.id, name, email };
   }
 
-  async function createItem(owner, { price = "150.50", title = "Test Projector", deposit } = {}) {
+  async function createItem(owner, { price = "150.50", title = "Test Projector", deposit, location = "Chandigarh" } = {}) {
     const form = new FormData();
     form.append("title", title);
     form.append("description", "Automated test item, please ignore");
     form.append("category", "Electronics");
     form.append("pricePerHour", String(price));
-    form.append("location", "Chandigarh");
+    form.append("location", location);
     if (deposit !== undefined) form.append("securityDeposit", String(deposit));
     form.append("image", new Blob([TEST_PNG], { type: "image/png" }), "item.png");
     const r = await api("POST", "/items", { token: owner.token, form });

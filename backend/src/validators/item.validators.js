@@ -123,11 +123,25 @@ export function itemIdValidator(input) {
   return { values: { id }, errors: {} };
 }
 
+// Optional number from the query string.
+function checkNumber(input, field, label, min, max, values, errors) {
+  const raw = input[field];
+  if (raw === undefined) return;
+  const n = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  if (!(n >= min && n <= max)) errors[field] = `${label} must be a number from ${min} to ${max}`;
+  else values[field] = n;
+}
+
 export function listItemsValidator(input) {
   const values = {};
   const errors = {};
   checkString(input, "search", "Search", { required: false, max: 100 }, values, errors);
   checkString(input, "category", "Category", { required: false, max: 50 }, values, errors);
+  checkString(input, "near", "Place", { required: false, max: 100 }, values, errors);
+  checkNumber(input, "lat", "Latitude", -90, 90, values, errors);
+  checkNumber(input, "lng", "Longitude", -180, 180, values, errors);
+  checkNumber(input, "radius", "Distance", 1, 500, values, errors);
+  if ((input.lat === undefined) !== (input.lng === undefined)) errors.lat = "Latitude and longitude go together";
   return { values, errors };
 }
 

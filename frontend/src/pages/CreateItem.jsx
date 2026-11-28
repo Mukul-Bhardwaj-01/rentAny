@@ -70,7 +70,7 @@ export default function CreateItem() {
           min="0.01" max="100000" step="0.01"
           value={form.pricePerHour} onChange={(e) => setForm({ ...form, pricePerHour: e.target.value })} />
         <FieldError message={fieldErrors.pricePerHour} />
-        <input className="input" placeholder="Location" required minLength={2} maxLength={200}
+        <input className="input" placeholder="Location (area, city), e.g. Sector 17, Chandigarh" aria-label="Location" required minLength={2} maxLength={200}
           value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
         <FieldError message={fieldErrors.location} />
         <label className="label">

@@ -52,6 +52,9 @@ model User {
 }
 
 model Item {
+  // Looked up from `location`, for "near me" search. Null if not found.
+  latitude  Float?
+  longitude Float?
   id              Int      @id @default(autoincrement())
   title           String
   description     String

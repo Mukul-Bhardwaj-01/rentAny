@@ -7,6 +7,8 @@ import { assertCanList, claimListingSlot } from "../utils/listingCooldown.js";
 import { reviewListing, maxReviewedPhotos } from "../utils/moderation.js";
 import { notifyListingRejected } from "../utils/notifications.js";
 import { canonicalCategory } from "../utils/categories.js";
+import { locate, coordinatesFor } from "../utils/geocoder.js";
+import { nearby } from "../utils/distance.js";
 
 // What notification messages need to know about a booking.
 const bookingNotifyInclude = {
@@ -20,10 +22,27 @@ const bookingNotifyInclude = {
 const mediaSelect = { id: true, type: true, url: true, sortOrder: true };
 const mediaOrder = [{ sortOrder: "asc" }, { id: "asc" }];
 
-// GET /api/items?search=drill&category=Tools
-// Public: browse/search all available items.
+// Where the user is looking from: coordinates, a typed place, or neither.
+async function searchOrigin({ lat, lng, near }) {
+  if (lat !== undefined) return { latitude: lat, longitude: lng };
+  if (!near) return null;
+  let point;
+  try {
+    point = await locate(near);
+  } catch (err) {
+    console.error("Location search failed:", err.message);
+    throw new AppError(503, "Location search is unavailable right now. Please try again.");
+  }
+  if (!point) throw new AppError(400, "Could not find that place. Try an area or city name.", { near: "Unknown place" });
+  return point;
+}
+
+// GET /api/items?search=drill&category=Tools&near=Mohali&radius=10
+// Public: browse/search all available items. With `near` (or `lat` and `lng`)
+// only items within `radius` km are returned, nearest first, with distanceKm.
 export async function getItems(req, res) {
-  const { search } = req.query;
+  const { search, radius = 25 } = req.query;
+  const origin = await searchOrigin(req.query);
   const category = req.query.category && (canonicalCategory(req.query.category) ?? req.query.category);
 
   const items = await prisma.item.findMany({
@@ -44,7 +63,7 @@ export async function getItems(req, res) {
     orderBy: { createdAt: "desc" },
   });
 
-  res.json(items);
+  res.json(origin ? nearby(items, origin, radius) : items);
 }
 
 // GET /api/items/:id
@@ -124,7 +143,7 @@ const itemWithMedia = (client, id) =>
 // `category` holds the main one, for places that show a single label.
 const categoryFields = (categories) => ({ categories, category: categories[0] });
 
-async function insertItem(tx, req, media, categories) {
+async function insertItem(tx, req, media, categories, coordinates) {
   const { title, description, pricePerHour, location, securityDeposit } = req.body;
   const created = await tx.item.create({
     data: {
@@ -134,6 +153,7 @@ async function insertItem(tx, req, media, categories) {
       pricePerHour,
       securityDeposit,
       location,
+      ...coordinates,
       imageUrl: media.find((m) => m.type === "IMAGE")?.url ?? null,
       ownerId: req.userId,
     },
@@ -193,10 +213,11 @@ export async function createItem(req, res) {
     if (legacy) media = await uploadAll(req.legacyMedia);
     const { title, description } = req.body;
     const { categories } = await requireApproval(req.userId, { title, description, imageUrls: imageUrlsOf(media) }, "Your listing was");
+    const coordinates = await coordinatesFor(req.body.location);
 
     const item = await prisma.$transaction(async (tx) => {
       if (!legacy) await consumeUploads(tx, req.userId, null, ids);
-      const created = await insertItem(tx, req, media, categories);
+      const created = await insertItem(tx, req, media, categories, coordinates);
       return itemWithMedia(tx, created.id);
     });
     res.status(201).json(item);
@@ -255,9 +276,14 @@ export async function updateItem(req, res) {
     recategorised = categoryFields(categories);
   }
 
+  // A new location means new coordinates.
+  const { location } = req.body;
+  const moved = location !== undefined && (location !== current.location || current.latitude === null);
+  const coordinates = moved ? await coordinatesFor(location) : {};
+
   const item = await prisma.$transaction(async (tx) => {
     await lockLiveItem(tx, itemId);
-    await tx.item.update({ where: { id: itemId }, data: { ...req.body, ...recategorised } });
+    await tx.item.update({ where: { id: itemId }, data: { ...req.body, ...recategorised, ...coordinates } });
     return itemWithMedia(tx, itemId);
   });
   res.json(item);

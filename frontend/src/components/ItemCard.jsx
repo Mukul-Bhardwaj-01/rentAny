@@ -23,7 +23,14 @@ export default function ItemCard({ item }) {
       </div>
       <div className="p-4">
         <h3 className="truncate font-semibold text-slate-900">{item.title}</h3>
-        <p className="mt-0.5 truncate text-sm text-slate-500">📍 {item.location}</p>
+        <p className="mt-0.5 flex gap-1 text-sm text-slate-500">
+          <span className="truncate">📍 {item.location}</span>
+          {item.distanceKm !== undefined && (
+            <span className="shrink-0 font-medium text-indigo-600">
+              · {item.distanceKm < 1 ? "under 1 km" : `${item.distanceKm} km`} away
+            </span>
+          )}
+        </p>
         <div className="mt-3 flex items-center justify-between gap-2">
           <p>
             <span className="text-lg font-bold text-slate-900">₹{formatPrice(item.pricePerHour)}</span>

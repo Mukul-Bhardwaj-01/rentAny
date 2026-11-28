@@ -27,6 +27,7 @@ The original plan is in [`rentAny workflow.pdf`](rentAny%20workflow.pdf); the up
 **Listings**
 - Create listings with title, description, hourly price, location and a refundable security deposit (₹0 – ₹50,000).
 - **Forgot password**: a single-use email link, valid for 30 minutes. Changing the password signs out older sessions. Set `SMTP_USER` and `SMTP_PASS` to send real email.
+- **Nearby items**: search around a typed area or the browser's location, nearest first. Run `npm run geocode` once to add coordinates to older listings.
 - **Automatic categories**: the same AI review places each listing under every fitting category out of 10. The home page is organised by these, with a category picker beside the search bar. For listings made earlier, run `npm run categorize` in `backend/` once.
 - Spam protection: each user can submit one new listing every 5 minutes, approved or rejected.
 - **AI review before publishing**: a vision model checks that the item is allowed, that the details match the photos and that the photos look real. Rejected listings are not published and the user is notified with the reason. Changes to the title, description, category or photos are reviewed too. At least one photo is required (up to 3). Videos are not reviewed, and AI-image detection is best-effort.

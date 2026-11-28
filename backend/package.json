@@ -8,7 +8,8 @@
     "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
     "prisma:migrate": "prisma migrate dev --name init",
     "prisma:studio": "prisma studio",
-    "categorize": "node scripts/categorize.js"
+    "categorize": "node scripts/categorize.js",
+    "geocode": "node scripts/geocode.js"
   },
   "dependencies": {
     "@prisma/client": "^5.20.0",

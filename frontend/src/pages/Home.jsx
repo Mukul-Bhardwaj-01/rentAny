@@ -1,26 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import api, { getErrorMessage } from "../api/axios.js";
 import { Link, useSearchParams } from "react-router-dom";
 import ItemCard from "../components/ItemCard.jsx";
+import NearbyPicker from "../components/NearbyPicker.jsx";
 import { CATEGORIES, inCategory } from "../utils/categories.js";
 import { SkeletonGrid, EmptyState, ErrorState } from "../components/ui.jsx";
 
 const SECTION_SIZE = 3;
-const NO_FILTERS = { minPrice: "", maxPrice: "", area: "", sort: "newest" };
+const NO_FILTERS = { minPrice: "", maxPrice: "", sort: "newest" };
 const average = (i) => (i.ratingCount > 0 ? i.ratingSum / i.ratingCount : null);
 
-// Category, price range and area filters plus sorting, applied in the browser
+// Category and price range filters plus sorting, applied in the browser
 // to the listings already loaded (the server keeps handling text search).
 function applyFilters(items, f) {
   const min = f.minPrice === "" ? null : Number(f.minPrice);
   const max = f.maxPrice === "" ? null : Number(f.maxPrice);
-  const area = f.area.trim().toLowerCase();
   const list = items.filter((i) => {
     const price = Number(i.pricePerHour);
     if (f.category && !inCategory(i, f.category)) return false;
     if (min !== null && price < min) return false;
     if (max !== null && price > max) return false;
-    if (area && !i.location.toLowerCase().includes(area)) return false;
     return true;
   });
   const byPrice = (a, b) => Number(a.pricePerHour) - Number(b.pricePerHour);
@@ -30,7 +29,7 @@ function applyFilters(items, f) {
     // Highest average first, more reviews breaking ties, unrated last.
     list.sort((a, b) => (average(b) ?? -1) - (average(a) ?? -1) || b.ratingCount - a.ratingCount);
   }
-  return list; // "newest" keeps the server's order
+  return list; // the default keeps the server's order (newest, or nearest)
 }
 
 export default function Home() {
@@ -57,25 +56,41 @@ export default function Home() {
   }, [visible]);
   const [searched, setSearched] = useState("");
   const filtersActive = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
-  const browsing = !category && !searched && !filtersActive;
+  // Where to look: null, or { near } / { lat, lng } with a radius and label.
+  const [place, setPlace] = useState(null);
+  const latestRequest = useRef(0);
+  const browsing = !category && !searched && !filtersActive && !place;
   const setFilter = (key) => (e) => setFilters({ ...filters, [key]: e.target.value });
   const clearAll = () => {
     setFilters(NO_FILTERS);
     setCategory("");
+    if (place) changePlace(null);
   };
 
-  async function fetchItems(query = "") {
+  // Returns an error message if a location search fails, leaving the current
+  // listings on screen.
+  async function fetchItems(query = "", where = place) {
+    const request = ++latestRequest.current;
     setLoading(true);
     setError("");
+    const { label, ...location } = where ?? {};
     try {
-      const res = await api.get("/items", { params: query ? { search: query } : {} });
+      const res = await api.get("/items", { params: { ...(query ? { search: query } : {}), ...location } });
+      if (request !== latestRequest.current) return "";
       setItems(res.data);
+      setPlace(where);
     } catch (err) {
-      setError(getErrorMessage(err, "Could not load items"));
+      if (request !== latestRequest.current) return "";
+      const message = getErrorMessage(err, "Could not load items");
+      if (where && where !== place) return message;
+      setError(message);
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
+    return "";
   }
+
+  const changePlace = (where) => fetchItems(searched, where);
 
   useEffect(() => {
     fetchItems();
@@ -147,7 +162,7 @@ export default function Home() {
         <label className="flex flex-col">
           <span className="text-slate-500 text-xs">Sort by</span>
           <select className="input py-1.5" value={filters.sort} onChange={setFilter("sort")}>
-            <option value="newest">Newest</option>
+            <option value="newest">{place ? "Nearest" : "Newest"}</option>
             <option value="price-asc">Price: low → high</option>
             <option value="price-desc">Price: high → low</option>
             <option value="rating">Rating</option>
@@ -163,23 +178,26 @@ export default function Home() {
               value={filters.maxPrice} onChange={setFilter("maxPrice")} aria-label="Maximum price per hour" />
           </span>
         </label>
-        <label className="col-span-2 flex flex-col sm:col-span-1">
-          <span className="text-slate-500 text-xs">Area</span>
-          <input placeholder="e.g. Sector 17, Mohali" className="input py-1.5 sm:w-48"
-            maxLength={100} value={filters.area} onChange={setFilter("area")} />
-        </label>
         {filtersActive && (
           <button type="button" onClick={() => setFilters(NO_FILTERS)} className="link col-span-2 pb-1.5 text-left text-sm sm:col-span-1">
             Clear filters
           </button>
         )}
       </div>
+      <NearbyPicker place={place} onChange={changePlace} />
       </div>
 
       {loading ? (
         <SkeletonGrid />
       ) : error ? (
         <ErrorState message={error} onRetry={() => fetchItems(search.trim())} />
+      ) : items.length === 0 && place ? (
+        <EmptyState
+          icon="📍"
+          title={`Nothing within ${place.radius} km of ${place.label}`}
+          message="Try a bigger distance or another area."
+          action={<button onClick={() => changePlace(null)} className="btn-secondary">Show all places</button>}
+        />
       ) : items.length === 0 ? (
         <EmptyState
           icon="🔍"
@@ -217,6 +235,7 @@ export default function Home() {
           <p className="mb-3 text-sm text-slate-500">
             {visible.length} listing{visible.length === 1 ? "" : "s"}
             {category && ` in ${category}`}
+            {place && ` within ${place.radius} km of ${place.label}`}
           </p>
           {grid(visible)}
         </>
