@@ -4,6 +4,7 @@ import api, { getErrorMessage } from "../api/axios.js";
 import ItemImage from "../components/ItemImage.jsx";
 import StatusBadge from "../components/StatusBadge.jsx";
 import PaymentPanel from "../components/PaymentPanel.jsx";
+import InspectionPanel from "../components/InspectionPanel.jsx";
 import { LoadingState, EmptyState } from "../components/ui.jsx";
 import ReviewPanel from "../components/ReviewPanel.jsx";
 import { RatingBadge } from "../components/StarRating.jsx";
@@ -34,6 +35,7 @@ export default function MyBookings() {
   // Booking id -> "open" | "pay" (open and start paying right away).
   const [panels, setPanels] = useState({});
   const [reviewsOpen, setReviewsOpen] = useState({});
+  const [inspectOpen, setInspectOpen] = useState({}); // photos & damage check
 
   // `silent` refreshes the list in place without the loading state.
   async function fetchBookings({ silent = false } = {}) {
@@ -241,6 +243,15 @@ export default function MyBookings() {
       );
     }
 
+    // Handover / return photos and the damage estimate.
+    if (["CONFIRMED", "ACTIVE", "COMPLETED"].includes(b.status)) {
+      actions.push(
+        <button key="inspection" className="text-sm text-blue-600" onClick={() => setInspectOpen((o) => ({ ...o, [b.id]: !o[b.id] }))}>
+          {inspectOpen[b.id] ? "Hide photos & damage check" : "📷 Photos & damage check"}
+        </button>
+      );
+    }
+
     // Completed rentals can be reviewed once by each side.
     if (b.status === "COMPLETED") {
       const reviewed = b.reviews?.length > 0;
@@ -362,6 +373,7 @@ export default function MyBookings() {
                     onChanged={() => fetchBookings({ silent: true })}
                   />
                 )}
+                {inspectOpen[b.id] && <InspectionPanel bookingId={b.id} onChanged={() => fetchBookings({ silent: true })} />}
                 {reviewsOpen[b.id] && <ReviewPanel bookingId={b.id} onReviewed={() => fetchBookings({ silent: true })} />}
               </div>
             </li>

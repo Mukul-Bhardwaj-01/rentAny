@@ -420,6 +420,29 @@ export async function completeBooking(req, res) {
   assertOwner(booking, req.userId, "complete");
   assertStatus(booking, ["ACTIVE"], "complete");
 
+    // Enforce return photos when handover photos were recorded.
+  const handoverCount = await prisma.inspectionPhoto.count({
+    where: {
+      bookingId: booking.id,
+      phase: "HANDOVER",
+    },
+  });
+
+  if (handoverCount >= 4) {
+    const returnCount = await prisma.inspectionPhoto.count({
+      where: {
+        bookingId: booking.id,
+        phase: "RETURN",
+      },
+    });
+
+    if (returnCount < handoverCount) {
+      throw new AppError(
+        409,
+        "The renter must submit all return inspection photos before completing this booking."
+      );
+    }
+  }
   const now = new Date();
   const updated = await prisma.$transaction(async (tx) => {
     // A held deposit stays held for the 48-hour claim window from now.

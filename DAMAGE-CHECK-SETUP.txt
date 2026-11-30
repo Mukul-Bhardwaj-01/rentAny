@@ -1,0 +1,7 @@
+1. Copy these files over your project (same folder structure). 6 are NEW, 4 are small edits to existing files.
+2. cd backend
+   npm install jpeg-js
+   npx prisma migrate deploy      (or: npx prisma migrate dev)
+   npx prisma generate
+3. Restart backend (npm run dev) and frontend (npm run dev).
+4. Optional check:  node --test tests/damage-analysis.test.js

@@ -260,6 +260,11 @@ function ClaimForm({ bookingId, deposit, onSaved }) {
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  // Estimate from the handover/return photo comparison, if there is one.
+  const [draft, setDraft] = useState(null);
+  useEffect(() => {
+    api.get(`/bookings/${bookingId}/inspection`).then((r) => setDraft(r.data.claimDraft)).catch(() => {});
+  }, [bookingId]);
 
   if (!open) {
     return (
@@ -296,6 +301,15 @@ function ClaimForm({ bookingId, deposit, onSaved }) {
     <form onSubmit={submit} className="mt-2 border rounded p-2 space-y-2 max-w-sm">
       <p className="text-xs text-slate-500">Up to {rs(deposit.available)} can still be claimed. The renter can accept or dispute it.</p>
       {error && <p className="text-xs text-red-600">{error}</p>}
+      {draft && (
+        <div className="rounded bg-blue-50 p-2 text-xs text-blue-900">
+          <p>📷 The photo comparison suggests <b>{rs(Math.min(draft.amount, Number(deposit.available)))}</b>. Use it as your opening claim; the renter can accept or dispute it.</p>
+          <button type="button" className="mt-1 underline"
+            onClick={() => setForm({ reason: draft.reason, amount: String(Math.min(draft.amount, Number(deposit.available))), description: draft.description })}>
+            Use this estimate
+          </button>
+        </div>
+      )}
       <select className="border p-1 rounded w-full" value={form.reason} onChange={(e) => setReason(e.target.value)}>
         {Object.entries(CLAIM_REASON).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>

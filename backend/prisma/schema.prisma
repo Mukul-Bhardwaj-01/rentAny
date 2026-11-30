@@ -214,6 +214,7 @@ model Booking {
   depositClaims DepositClaim[]
   paymentEvents PaymentEvent[]
   reviews       Review[]
+  inspectionPhotos InspectionPhoto[]
 
   @@index([itemId, startTime])
   @@index([renterId, createdAt])
@@ -457,4 +458,27 @@ model Review {
   @@unique([bookingId, authorId])
   @@index([subjectId, direction, createdAt])
   @@index([itemId, createdAt])
+}
+
+enum InspectionPhase {
+  HANDOVER // owner's photos when giving the item
+  RETURN   // renter's photos of the same angles when giving it back
+}
+
+// Before/after photos used by the damage check. One row per angle ("slot")
+// and phase. RETURN rows also keep the result of comparing them with the
+// HANDOVER photo of the same slot (see utils/damageAnalysis.js).
+model InspectionPhoto {
+  id           Int             @id @default(autoincrement())
+  booking      Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingId    Int
+  phase        InspectionPhase
+  slot         Int             // 1..8, CHECK in the migration
+  url          String
+  publicId     String          @unique
+  uploadedById Int
+  analysis     Json?
+  createdAt    DateTime        @default(now())
+
+  @@unique([bookingId, phase, slot])
 }

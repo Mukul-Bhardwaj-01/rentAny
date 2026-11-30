@@ -4,6 +4,7 @@ import { allowedOrigins } from "./config/env.js";
 import authRoutes from "./routes/auth.routes.js";
 import itemRoutes from "./routes/item.routes.js";
 import bookingRoutes from "./routes/booking.routes.js";
+import inspectionRoutes from "./routes/inspection.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import mediaRoutes from "./routes/media.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
@@ -35,6 +36,7 @@ app.use(express.json({ limit: "100kb" }));
 app.use("/api/auth", authRoutes);
 app.use("/api/items", itemRoutes);
 app.use("/api/bookings", bookingRoutes);
+app.use("/api/bookings", inspectionRoutes); // damage check photos: /:id/inspection...
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/media", mediaRoutes);
 app.use("/api/admin", adminRoutes);
