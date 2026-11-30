@@ -84,3 +84,8 @@
     @apply animate-pulse rounded-lg bg-slate-200;
   }
 }
+
+/* Edge adds its own reveal button; hide it so only our eye shows. */
+input::-ms-reveal {
+  display: none;
+}

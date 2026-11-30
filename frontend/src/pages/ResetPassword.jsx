@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import api, { getErrorMessage, getFieldErrors } from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import FieldError from "../components/FieldError.jsx";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 export default function ResetPassword() {
   const [params] = useSearchParams();
@@ -46,10 +47,10 @@ export default function ResetPassword() {
         <p className="alert-error mt-4">This reset link is incomplete. Request a new one.</p>
       ) : (
         <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-3">
-          <input className="input" placeholder="New password (at least 8 characters)" type="password" required minLength={8}
+          <PasswordInput placeholder="New password (at least 8 characters)" required minLength={8}
             autoComplete="new-password" aria-label="New password" value={password} onChange={(e) => setPassword(e.target.value)} />
           <FieldError message={fieldErrors.password} />
-          <input className="input" placeholder="Repeat the new password" type="password" required
+          <PasswordInput placeholder="Repeat the new password" required
             autoComplete="new-password" aria-label="Repeat the new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           <FieldError message={fieldErrors.confirm} />
           <button className="btn-primary w-full py-2.5" disabled={submitting}>

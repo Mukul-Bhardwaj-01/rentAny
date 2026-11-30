@@ -3,6 +3,7 @@ import { useNavigate, useLocation, Link } from "react-router-dom";
 import api, { getErrorMessage, getFieldErrors } from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import FieldError from "../components/FieldError.jsx";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 export default function Login() {
   const [form, setForm] = useState({ email: "", password: "" });
@@ -40,7 +41,7 @@ export default function Login() {
         <input className="input" placeholder="Email" type="email" required maxLength={254}
           value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         <FieldError message={fieldErrors.email} />
-        <input className="input" placeholder="Password" type="password" required
+        <PasswordInput placeholder="Password" required
           value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <FieldError message={fieldErrors.password} />
         <Link to="/forgot-password" className="link self-end text-sm">Forgot password?</Link>

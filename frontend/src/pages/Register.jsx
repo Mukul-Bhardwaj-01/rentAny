@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import api, { getErrorMessage, getFieldErrors } from "../api/axios.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import FieldError from "../components/FieldError.jsx";
+import PasswordInput from "../components/PasswordInput.jsx";
 
 export default function Register() {
   const [form, setForm] = useState({ name: "", email: "", password: "", phone: "" });
@@ -48,7 +49,7 @@ export default function Register() {
           Required. Shared with the other person only once a booking is confirmed.
         </p>
         <FieldError message={fieldErrors.phone} />
-        <input className="input" placeholder="Password (min 8 characters)" type="password" required minLength={8}
+        <PasswordInput placeholder="Password (min 8 characters)" required minLength={8}
           value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <FieldError message={fieldErrors.password} />
         <button className="btn-primary w-full py-2.5" disabled={submitting}>
